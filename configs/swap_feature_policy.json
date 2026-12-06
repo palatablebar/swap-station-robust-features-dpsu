@@ -62,5 +62,25 @@
       "pack_soh_ratio",
       "grid_load_kw"
     ]
+  },
+  "guidance_ranking": {
+    "anomaly_mode": "station_fallback",
+    "anomaly_modes": [
+      "station_fallback",
+      "partial_confidence"
+    ],
+    "partial_confidence": 0.8,
+    "partial_confidence_floor": 0.6,
+    "confidence_penalty_per_anomaly_field": 0.05,
+    "max_isolated_anomaly_readings": 1,
+    "min_healthy_fields_for_partial": 1,
+    "quarantine_reading_level": true,
+    "trend_full_scale_cars": 6.0,
+    "trend_logit_coef": 0.12,
+    "pressure_tolerance": 0.15,
+    "pressure_logit_coef": 0.9,
+    "cycle_logit_coef": 0.0012,
+    "rank_guard": "confidence_cap",
+    "require_anomaly_below_full_confidence": true
   }
 }

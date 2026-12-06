@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 TIER_REALTIME = "L0_REALTIME"
+TIER_PARTIAL_REALTIME = "L0_PARTIAL_CONFIDENCE"
 TIER_STATION_RECENT = "L1_STATION_RECENT"
 TIER_ZONE_TIMESLOT = "L2_ZONE_TIMESLOT"
 TIER_ZONE_ALLDAY = "L3_ZONE_ALLDAY"
@@ -13,6 +14,7 @@ TIER_CITY_CONSERVATIVE = "L4_CITY_CONSERVATIVE"
 
 DEFAULT_TIER_CONFIDENCE: dict[str, float] = {
     TIER_REALTIME: 1.0,
+    TIER_PARTIAL_REALTIME: 0.8,
     TIER_STATION_RECENT: 0.85,
     TIER_ZONE_TIMESLOT: 0.72,
     TIER_ZONE_ALLDAY: 0.55,
@@ -118,6 +120,11 @@ class ResolvedStationFeature:
     normalized_features: dict[str, float]
     recommendation_score: float
     baseline_source_tag: str
+    # Canonical fields that were never observed in the window (preserved mask, never
+    # zero-overwritten). ``field_provenance`` records where each effective metric came
+    # from so recovered values stay traceable and the original missing state is restorable.
+    missing_fields: tuple[str, ...] = ()
+    field_provenance: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -135,4 +142,6 @@ class ResolvedStationFeature:
             "normalized_features": dict(self.normalized_features),
             "recommendation_score": self.recommendation_score,
             "baseline_source_tag": self.baseline_source_tag,
+            "missing_fields": list(self.missing_fields),
+            "field_provenance": dict(self.field_provenance),
         }

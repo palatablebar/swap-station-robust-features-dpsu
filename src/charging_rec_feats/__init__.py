@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Sequence
 
 from charging_rec_feats.battery_norm_encoder import BatteryNormEncoderService
+from charging_rec_feats.battery_norm_encoder.contracts import OodAlert
 from charging_rec_feats.core.swap_wal_db import SwapWalStore, load_policy_config
 from charging_rec_feats.edge_cache_validator import (
     CacheLookupDecision,
     EdgeCacheValidatorService,
+)
+from charging_rec_feats.guidance_ranking import (
+    ANOMALY_MODE_PARTIAL_CONFIDENCE,
+    ANOMALY_MODE_STATION_FALLBACK,
+    GuidanceRankingConfig,
+    GuidanceRankingService,
+    GuidanceRanker,
+    ReadingQualityScanner,
+    normalize_anomaly_mode,
 )
 from charging_rec_feats.leakage_time_fence import LeakageTimeFenceService
 from charging_rec_feats.station_schema_evolver import (
@@ -54,6 +65,7 @@ class SwapFeaturePipeline:
         self.fallback_service = ZoneBaselineBackupService(policy=self.policy)
         self.cache_service = EdgeCacheValidatorService(self.store, policy=self.policy)
         self.journal_service = SwapFeatureJournalService(self.store)
+        self.ranking_service = GuidanceRankingService(policy=self.policy)
 
         chosen_baselines = Path(baselines_path) if baselines_path else DEFAULT_BASELINES_PATH
         if chosen_baselines.is_file():
@@ -94,8 +106,22 @@ class SwapFeaturePipeline:
         payload: dict[str, Any],
         use_cache: bool = True,
         export: bool = False,
+        *,
+        anomaly_mode: str | None = None,
+        ranking_policy: dict[str, Any] | None = None,
+        ranking_mode: str | None = None,
+        anomaly_policy: str | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Run full point-in-time fenced feature assembly, encoding, fallback, cache, and journal."""
+        """Run full point-in-time fenced assembly, encoding, fallback, ranking, cache, and journal.
+
+        The guidance ranking adjudication is made at this existing feature-build entry:
+        ``anomaly_mode`` / ``ranking_mode`` / ``anomaly_policy`` kwargs, the payload
+        ``anomaly_mode`` / ``guidance_ranking`` keys, or the ``guidance_ranking``
+        policy section select between ``station_fallback`` (whole-station cascade,
+        default) and ``partial_confidence`` (quarantine the isolated bad reading,
+        keep healthy indicators, rank at reduced confidence). Queue trend and bay
+        pressure always enter the final order and are visible per recommendation.
+        """
         snapshot = self.schema_service.current_snapshot()
         batch_id = str(payload.get("batch_id") or "swap_run_default")
         request_ts = int(payload["request_ts"])
@@ -105,6 +131,21 @@ class SwapFeaturePipeline:
             window_sec=int(window_sec) if window_sec is not None else None,
             snapshot=snapshot,
         )
+
+        # Entry-adjudicated ranking policy (binds the edge cache key so two modes
+        # never share cached station resolutions).
+        effective_anomaly_mode = anomaly_mode if anomaly_mode is not None else ranking_mode
+        effective_ranking_policy = dict(ranking_policy) if ranking_policy else {}
+        if isinstance(anomaly_policy, str) and anomaly_policy.strip():
+            effective_anomaly_mode = anomaly_policy
+        elif isinstance(anomaly_policy, dict):
+            effective_ranking_policy.update(anomaly_policy)
+        ranking_config = self.ranking_service.resolve_config(
+            payload=payload,
+            anomaly_mode=effective_anomaly_mode,
+            ranking_policy=effective_ranking_policy or None,
+        )
+        ranking_cache_hash = f"{self.cache_service.policy_hash}:{ranking_config.digest()}"
 
         ref_rows = payload.get("reference_history") or []
         if ref_rows:
@@ -154,14 +195,19 @@ class SwapFeaturePipeline:
             ood_z_threshold=ood_limit,
         )
 
+        # Reading-level quality scan over the admitted, point-in-time-fenced events.
+        quality_map = self.ranking_service.scan_batch(fence_report.slices_by_station)
+
         cache_decisions: dict[str, CacheLookupDecision] = {}
         resolved_map: dict[str, ResolvedStationFeature] = {}
         ood_rejected_ids: set[str] = set()
+        reading_routed_ids: set[str] = set()
 
         for sid in sorted(station_zones):
             enc = encoded_map[sid]
             if enc.ood_rejected:
                 ood_rejected_ids.add(sid)
+            quality = quality_map[sid]
 
             decision = self.cache_service.check_cache(
                 station_id=sid,
@@ -169,6 +215,7 @@ class SwapFeaturePipeline:
                 window_end=window_spec.end_ts,
                 snapshot=snapshot,
                 now_ts=request_ts,
+                policy_hash_override=ranking_cache_hash,
             )
             cache_decisions[sid] = decision
 
@@ -189,16 +236,23 @@ class SwapFeaturePipeline:
                     normalized_features={k: float(v) for k, v in cached["normalized_features"].items()},
                     recommendation_score=float(cached["recommendation_score"]),
                     baseline_source_tag=str(cached["baseline_source_tag"]),
+                    missing_fields=tuple(cached.get("missing_fields") or ()),
+                    field_provenance=dict(cached.get("field_provenance") or {}),
                 )
             else:
-                resolved = self.fallback_service.resolve_station(
+                resolved, reading_routed = self._resolve_station_with_entry_policy(
+                    sid=sid,
                     window_features=window_batch.station_features[sid],
-                    encoded_features=enc,
+                    enc=enc,
+                    quality=quality,
+                    health=health_map.get(sid),
                     snapshot=snapshot,
                     request_ts=request_ts,
-                    health=health_map.get(sid),
+                    ranking_config=ranking_config,
                 )
                 resolved_map[sid] = resolved
+                if reading_routed:
+                    reading_routed_ids.add(sid)
                 if use_cache:
                     self.cache_service.store_entry(
                         station_id=sid,
@@ -207,7 +261,17 @@ class SwapFeaturePipeline:
                         snapshot=snapshot,
                         payload=resolved.to_dict(),
                         now_ts=request_ts,
+                        policy_hash_override=ranking_cache_hash,
                     )
+
+        ranked_batch = self.ranking_service.rank_batch(
+            resolved_map=resolved_map,
+            window_map=window_batch.station_features,
+            encoded_map=encoded_map,
+            quality_map=quality_map,
+            config=ranking_config,
+        )
+        ranked_views = ranked_batch.views
 
         target_export_dir = self.export_dir if export else None
         lineage_rec, recon_report = self.journal_service.record_reconciled_batch(
@@ -219,15 +283,13 @@ class SwapFeaturePipeline:
             fence_report=fence_report,
             resolved_map=resolved_map,
             cache_decisions=cache_decisions,
-            ood_rejected_station_ids=ood_rejected_ids,
+            ood_rejected_station_ids=ood_rejected_ids | reading_routed_ids,
             export_dir=target_export_dir,
             recorded_at=request_ts,
+            ranked_views=ranked_views,
         )
 
-        ranked = sorted(
-            resolved_map.values(),
-            key=lambda item: (-item.recommendation_score, item.station_id),
-        )
+        ranking_report = ranked_batch.to_dict()
         return {
             "batch_id": batch_id,
             "schema": snapshot.to_dict(),
@@ -240,8 +302,99 @@ class SwapFeaturePipeline:
                 for sid in sorted(encoded_map)
                 if encoded_map[sid].ood_alerts
             },
-            "recommendations": [item.to_dict() for item in ranked],
+            "reading_quality": {
+                sid: quality_map[sid].to_dict()
+                for sid in sorted(quality_map)
+                if quality_map[sid].detected
+            },
+            "ranking": ranking_report,
+            "guidance_ranking": ranking_report,
+            "recommendations": [view.to_dict() for view in ranked_views],
         }
 
+    def _resolve_station_with_entry_policy(
+        self,
+        *,
+        sid: str,
+        window_features: Any,
+        enc: Any,
+        quality: Any,
+        health: StationHealthContext | None,
+        snapshot: SchemaGenerationSnapshot,
+        request_ts: int,
+        ranking_config: Any,
+    ) -> tuple[ResolvedStationFeature, bool]:
+        """Adjudicate one station's anomaly strategy at the build entry.
 
-__all__ = ["SwapFeaturePipeline"]
+        Returns the resolved feature and whether a reading-level anomaly was routed
+        through the whole-station fallback path (used for audit accounting).
+        """
+        mode = ranking_config.anomaly_mode
+
+        # Strategy B: one isolated bad reading -> quarantine it, keep the remaining
+        # healthy live indicators and rank at a policy-capped reduced confidence.
+        operational_unavailable = health is not None and (
+            health.is_offline or health.is_new_station
+        )
+        if (
+            mode == ANOMALY_MODE_PARTIAL_CONFIDENCE
+            and ranking_config.quarantine_reading_level
+            and quality.detected
+            and quality.is_isolated(ranking_config.max_isolated_anomaly_readings)
+            and quality.has_healthy_field_evidence(ranking_config.min_healthy_fields_for_partial)
+            and not window_features.bucket_empty
+            and not operational_unavailable
+        ):
+            confidence = ranking_config.partial_confidence_for(len(quality.anomaly_fields))
+            resolved = self.fallback_service.resolve_partial_anomaly(
+                window_features=window_features,
+                encoded_features=enc,
+                healthy_metrics=quality.healthy_field_means,
+                confidence=confidence,
+                snapshot=snapshot,
+                request_ts=request_ts,
+                health=health,
+                anomaly_field_count=len(quality.anomaly_fields),
+            )
+            return resolved, False
+
+        # Strategy A (default), or partial mode with non-isolated / unsupported
+        # damage: whole-station M5 cascade. A reading-level glitch that the window
+        # mean averaged away is promoted into an OOD rejection so the cascade fires.
+        routing_enc = enc
+        reading_routed = False
+        if quality.detected and not enc.ood_rejected:
+            extra_alerts = tuple(
+                OodAlert(
+                    station_id=sid,
+                    feature_name=anomaly.field_name,
+                    raw_value=anomaly.raw_value,
+                    z_score=None,
+                    reason=f"reading_{anomaly.reason}",
+                    threshold_info=anomaly.threshold_info,
+                )
+                for anomaly in quality.anomalies
+            )
+            routing_enc = replace(enc, ood_rejected=True, ood_alerts=tuple(enc.ood_alerts) + extra_alerts)
+            reading_routed = True
+
+        resolved = self.fallback_service.resolve_station(
+            window_features=window_features,
+            encoded_features=routing_enc,
+            snapshot=snapshot,
+            request_ts=request_ts,
+            health=health,
+        )
+        return resolved, reading_routed
+
+
+__all__ = [
+    "SwapFeaturePipeline",
+    "GuidanceRankingService",
+    "GuidanceRankingConfig",
+    "GuidanceRanker",
+    "ReadingQualityScanner",
+    "normalize_anomaly_mode",
+    "ANOMALY_MODE_STATION_FALLBACK",
+    "ANOMALY_MODE_PARTIAL_CONFIDENCE",
+]

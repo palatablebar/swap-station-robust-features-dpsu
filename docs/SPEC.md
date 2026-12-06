@@ -11,6 +11,7 @@ core.swap_wal_db (SQLite WAL + 原子 JSON 落盘)
         │     └── swap_event_window (M1: 半开窗口聚合与单条/拼批不变性)
         │           └── battery_norm_encoder (M4: Welford 零方差防除零与 OOD 拒识)
         │                 └── zone_baseline_backup (M5: 四级片区历史基线冷启兜底)
+        │                       └── guidance_ranking (M8: 缺报掩码恢复 + 异常入口裁决 + 趋势/压力排序)
         ├── edge_cache_validator (M6: 世代+超参摘要缓存门控与脏缓存失效)
         └── swap_feature_journal (M7: 血缘审计台账、原子导出与零泄漏对账)
 ```
@@ -74,3 +75,31 @@ core.swap_wal_db (SQLite WAL + 原子 JSON 落盘)
 - `POST /api/features/build`：执行点时序栅栏、窗口聚合、Welford 编码、多级片区兜底、缓存门控与血缘落盘。
 - `POST /api/cache/sweep`：按当前活跃世代扫描并失效滞后或过期缓存条目。
 - `GET /api/journal/recent`：查询近期已对账的特征批血缘台账。
+
+## 6. 引导排序裁决契约（M8 `guidance_ranking`）
+
+### 6.1 缺报字段保留原状（禁止零值覆盖）
+
+- M1 `StationWindowFeatures` 新增 `field_observed_counts: dict[str, int]`（每个规范字段在窗内被上报的读数条数）与 `missing_fields: tuple[str, ...]`（全窗零上报的规范字段，顺序固定为规范字段序）。
+- 非空窗口中全窗缺报的字段**从 `canonical_features` 中缺席**，不得写入 `0.0`；空桶仍保留栅栏安全默认值，但 `missing_fields` 为全量六字段且站点必然经 M5 兜底。
+- M5 对无兜底原因但存在缺报字段的 L0 站点执行**字段级恢复**：`本站 recent_healthy_metrics`（L1）→ 同片区同时段（含 ±1h 邻时，L2）→ 片区全天（L3）→ 全市保守默认（L4），并在 `ResolvedStationFeature.field_provenance` 逐字段记录来源；`missing_fields` 掩码随推荐结果原样输出，保证缺报状态可追溯、可恢复。
+- 缺报字段不得触发 M4 物理边界误判（例如 `pack_soh_ratio` 缺报不再以 `0.0 < 0.5` 产生 `physical_bound_violation`）。
+
+### 6.2 单个异常读数的入口裁决
+
+裁决开关只在**现特征构建入口**解析，优先级：`build_feature_batch(anomaly_mode=..., ranking_mode=..., anomaly_policy=..., ranking_policy=...)` 显式参数 / CLI `--anomaly-mode`（含 `--ranking-mode`、`--anomaly-strategy` 别名）/ HTTP 请求体与 CLI 输入 JSON 的 `anomaly_mode`、`ranking_mode`、`guidance_mode`、`anomaly_strategy`、`anomaly_handling` 顶层键或 `guidance_ranking`、`ranking_policy`、`guidance_policy`、`ranking`、`anomaly_policy` 段 / 策略文件 `guidance_ranking.anomaly_mode`。合法规范值为 `station_fallback`（默认）与 `partial_confidence`，并接受 `fallback`、`partial`、`resilient` 等别名；非法值在入口返回 `ValueError`（HTTP 400 / CLI 退出码 2）。
+
+| 模式 | 单个异常读数的处置 | 置信度 | 输出层级 |
+| --- | --- | --- | --- |
+| `station_fallback` | 整站转 M5 四级兜底；读数级物理/非有限异常即使被窗均值平均掩盖，也会提升为 OOD 拒识后走同一兜底 | 层级置信度（L1≤0.85、L2=0.72…），恒 `<1` | `L1/L2/L3/L4` |
+| `partial_confidence` | 仅当异常读数去重数 ≤ `max_isolated_anomaly_readings`（默认 1）、至少 `min_healthy_fields_for_partial` 个字段有健康值、非空桶且站点非离线/新站时：按字段隔离异常读数，健康值重算均值与趋势/压力，坏/缺字段按 6.1 来源恢复 | `partial_confidence`（默认 0.8）− `confidence_penalty_per_anomaly_field`×异常字段数，下限 `partial_confidence_floor`（0.6），恒 `<1` | `L0_PARTIAL_CONFIDENCE` |
+
+不满足 partial 条件（多读数异常、无健康证据、离线/新站/空桶）时自动升级为整站兜底。**不变式：任何 `anomalous=true` 的推荐 `confidence < 1.0`，且异常站不得占据 `rank=1` 的满置信位置**；ranker 对直接调用方另有满置信异常的确定性降分兜底（`rank_guard.guard_demoted`）。
+
+### 6.3 排队趋势与仓位压力改变次序且可见
+
+- `queue_length_trend`：窗内按 `(event_ts, event_id)` 排序后的排队长度首末差值（辆）；partial 模式使用隔离坏值后的健康序列。
+- `bay_pressure_index`：`mean(queue_length) / max(1, mean(full_charged_bays))`，取实际参与打分的有效指标计算。
+- `guidance_score = sigmoid(裁剪后的 logistic 加和) × confidence`，logit 在 M5 就绪度四项（仓位/排队/等待/SOH）与换电周期项之外，加入有界趋势项 `-trend_logit_coef·clip(trend, ±trend_full_scale_cars)` 与压力项 `-pressure_logit_coef·min(max(pressure-pressure_tolerance,0),2)`。最终按 `(-guidance_score, station_id)` 确定性排序并赋 1 起 `rank`；单条/拼批、乱序输入产物逐位一致。
+- 每条推荐输出：`rank`、`guidance_score`（别名 `rank_score`）、`queue_length_trend`（别名 `queue_trend`）、`bay_pressure_index`（别名 `bay_pressure`）、`ranking_factors`（全部分项）、`missing_fields`、`field_observed_counts`、`field_provenance`、`anomaly`（裁决块：`handling`、异常读数/字段、明细、M4 告警、`quarantined`）、`rank_guard`、`reading_quality`。批次级输出 `ranking`（别名 `guidance_ranking`）含生效策略 `policy`、`order`、`ranks`、`anomalous_station_ids`、`guard_actions`。
+- 边缘缓存键在世代/参数摘要/策略哈希之外绑定 `guidance_ranking` 配置摘要（`policy_hash:ranking_digest`），不同裁决模式不共享缓存；WAL 血缘摘要与原子 JSON 导出的 `recommendations` 与 API 返回同一最终次序和字段。

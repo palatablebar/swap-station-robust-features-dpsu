@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping
+from typing import Any, Mapping, Sequence
 
 from charging_rec_feats.core.swap_wal_db import SwapWalStore
 from charging_rec_feats.edge_cache_validator.contracts import CacheLookupDecision
@@ -36,8 +36,15 @@ class SwapFeatureJournalService:
         ood_rejected_station_ids: set[str],
         export_dir: str | Path | None = None,
         recorded_at: int | None = None,
+        ranked_views: Sequence[Any] | None = None,
     ) -> tuple[BatchLineageRecord, ReconciliationReport]:
-        """Reconcile a feature batch, persist WAL audit lineage, and atomically export JSON."""
+        """Reconcile a feature batch, persist WAL audit lineage, and atomically export JSON.
+
+        When ``ranked_views`` (M8 ``RankedRecommendation`` views exposing ``to_dict``
+        and ``station_id``) is supplied, the exported recommendations and WAL summary
+        preserve the final guidance order; otherwise the legacy score-sorted order is
+        used for backward compatibility.
+        """
         reconciliation = self._ledger.reconcile(
             batch_id=batch_id,
             snapshot=snapshot,
@@ -56,6 +63,7 @@ class SwapFeatureJournalService:
             reconciliation=reconciliation,
             export_dir=export_dir,
             recorded_at=recorded_at,
+            ranked_views=ranked_views,
         )
         return record, reconciliation
 

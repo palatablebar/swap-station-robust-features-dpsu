@@ -15,9 +15,37 @@
 - `src/charging_rec_feats/zone_baseline_backup/`：M5 站点离线与新站冷启四级片区基线回退
 - `src/charging_rec_feats/edge_cache_validator/`：M6 算子世代与超参摘要绑定的边缘缓存失效与重算门控
 - `src/charging_rec_feats/swap_feature_journal/`：M7 特征批血缘审计落盘、原子 JSON 导出与零泄漏对账
-- `src/charging_rec_feats/cli.py`：命令行工具（`demo` / `degraded` / `build-features` / `evolve-schema` / `journal-history`）
+- `src/charging_rec_feats/guidance_ranking/`：M8 换电站引导排序——缺报字段掩码保留与可恢复补齐、单异常读数的入口裁决（整站兜底 / 保留健康指标压低置信）、排队趋势与仓位压力计入次序并逐站可见
+- `src/charging_rec_feats/cli.py`：命令行工具（`demo` / `degraded` / `guidance-demo` / `build-features` / `evolve-schema` / `journal-history`）
 - `src/charging_rec_feats/server.py`：标准库 `ThreadingHTTPServer` 诊断与特征构建服务
-- `sample_data/`：正常与退化/脏数据换电事件样本及片区时段历史基线
+- `sample_data/`：正常与退化/脏数据换电事件样本、引导排序反例样本（缺报/单异常/趋势压力）及片区时段历史基线
+
+## 引导排序裁决（M8）
+
+`build-features`（CLI `build-features`、`cli demo/degraded/guidance-demo` 与 HTTP `POST /api/features/build`）在原有 M1–M7 管线之后统一执行引导排序，裁决开关走**现特征构建入口**，优先级为：CLI/函数显式参数 > 请求体 `guidance_ranking` / `ranking_policy` 段或 `anomaly_mode` 等顶层键 > `configs/swap_feature_policy.json` 的 `guidance_ranking.anomaly_mode`（默认 `station_fallback`，与历史行为完全一致）。
+
+两种裁决模式：
+
+- `station_fallback`（默认）：任一读数级异常或 M4 OOD 告警命中，整站转 M5 四级片区兜底，置信度取层级值（≤0.85），异常站不可能以满置信排在前列。
+- `partial_confidence`：仅当异常是**单个孤立读数**（默认 `max_isolated_anomaly_readings=1`）且仍有健康字段证据、站点非离线/新站冷启/空桶时，按字段隔离坏读数，健康读数重新等权聚合（如 `queue_length=240` 的毛刺不会把均值拖到 81），缺失/被隔离字段经“本站近期健康快照 → 片区同时段 → 邻时 → 片区全天 → 全市保守”恢复并记录 `field_provenance`；站点以新层级 `L0_PARTIAL_CONFIDENCE` 继续排序，置信度默认上限 0.8、每异常字段再降 0.05、下限 0.6（可配）。多读数异常或证据不足时自动升级为整站兜底。
+
+缺报字段不再补零：M1 输出新增 `missing_fields` 与 `field_observed_counts` 掩码，全窗未报的规范字段从 `canonical_features` 中缺席（而非 `0.0`），下游不会把“未上报”误判为 `pack_soh_ratio=0` / `full_charged_bays=0` 而误触越界；恢复值与来源在每条推荐的 `effective_metrics` / `field_provenance` 中可追溯，原始缺报状态始终保留。
+
+排队趋势（窗内 `queue_length` 首末差值）与仓位压力（`mean(queue_length) / max(1, mean(full_charged_bays))`）以有界 logistic 项计入 `guidance_score` 并决定最终次序；每条推荐可见 `rank`、`guidance_score`、`queue_length_trend`（别名 `queue_trend`）、`bay_pressure_index`（别名 `bay_pressure`）、`ranking_factors`（含趋势/压力分项）、`missing_fields`、`field_observed_counts`、`anomaly` 裁决块与 `rank_guard`；批次级 `ranking`（别名 `guidance_ranking`）给出生效策略、`order`、各站排名与异常站清单。缓存键绑定裁决策略摘要，两种模式不会互相命中脏缓存；原子导出与 WAL 摘要使用同一最终次序。
+
+```bash
+# 引导排序反例样本：缺报 SOH 恢复、单读数毛刺、排队趋势反转次序
+PYTHONPATH=src python3 -m charging_rec_feats.cli guidance-demo
+PYTHONPATH=src python3 -m charging_rec_feats.cli guidance-demo --anomaly-mode partial-confidence
+
+# 经现特征构建入口对任意输入文件裁决单异常策略（也可用 --ranking-mode / --anomaly-strategy 别名）
+PYTHONPATH=src python3 -m charging_rec_feats.cli \
+  --db-path /tmp/swap_state.sqlite3 --export-dir /tmp/swap_exports \
+  build-features --input sample_data/swap_station_events_guidance.json \
+  --export --anomaly-mode partial-confidence
+```
+
+HTTP 等价调用：`POST /api/features/build`，请求体可带 `"anomaly_mode": "partial_confidence"` 或 `"guidance_ranking": {"anomaly_mode": "partial_confidence", "partial_confidence": 0.7}`。
 
 ## 快速验证
 

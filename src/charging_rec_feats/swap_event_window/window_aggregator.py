@@ -82,6 +82,12 @@ class HalfOpenWindowAggregator:
                 name: round(float(defaults.get(name, 0.0)), 6)
                 for name in CANONICAL_FEATURE_ORDER
             }
+            # Empty bucket: every canonical field is unobserved. The finite safety
+            # defaults remain in ``canonical_features`` for the M4 guard contract, but
+            # the missing mask records the true state so M5 field recovery / fallback
+            # can restore real baseline values instead of treating defaults as live.
+            observed_counts = {name: 0 for name in CANONICAL_FEATURE_ORDER}
+            missing_fields = tuple(CANONICAL_FEATURE_ORDER)
             aux = {
                 "full_charged_bays_last": canonical["full_charged_bays"],
                 "full_charged_bays_min": canonical["full_charged_bays"],
@@ -98,6 +104,8 @@ class HalfOpenWindowAggregator:
                     "param_digest": fenced_slice.param_digest,
                     "bucket_empty": True,
                     "canonical": canonical,
+                    "field_observed_counts": observed_counts,
+                    "missing_fields": list(missing_fields),
                 }
             )
             return StationWindowFeatures(
@@ -116,23 +124,32 @@ class HalfOpenWindowAggregator:
                 auxiliary_stats=aux,
                 bridged_event_count=0,
                 feature_fingerprint=fingerprint,
+                field_observed_counts=observed_counts,
+                missing_fields=missing_fields,
             )
 
         buckets: dict[str, list[float]] = {name: [] for name in CANONICAL_FEATURE_ORDER}
+        observed_counts: dict[str, int] = {name: 0 for name in CANONICAL_FEATURE_ORDER}
         bridged_count = 0
         for rec in filtered:
             if rec.bridged_fields:
                 bridged_count += 1
             for name in CANONICAL_FEATURE_ORDER:
                 if name in rec.metrics:
+                    observed_counts[name] += 1
                     buckets[name].append(float(rec.metrics[name]))
 
         canonical_features: dict[str, float] = {}
+        missing_fields: list[str] = []
         for name in CANONICAL_FEATURE_ORDER:
             series = buckets[name]
             if not series:
-                canonical_features[name] = 0.0
-            elif any(not math.isfinite(val) for val in series):
+                # Missing report: keep the field absent from the numeric vector and
+                # record it in the mask. Never synthesize 0.0 as a measured reading
+                # (a zero bay/SOH would bias ranking or trigger a false bound violation).
+                missing_fields.append(name)
+                continue
+            if any(not math.isfinite(val) for val in series):
                 # Preserve non-finite anomaly explicitly so downstream OOD guard (M4) catches it.
                 canonical_features[name] = next(val for val in series if not math.isfinite(val))
             else:
@@ -142,11 +159,17 @@ class HalfOpenWindowAggregator:
         queue_series = [v for v in buckets["queue_length"] if math.isfinite(v)]
         wait_series = sorted(v for v in buckets["queue_wait_sec"] if math.isfinite(v))
 
-        bays_mean = canonical_features["full_charged_bays"]
-        queue_mean = canonical_features["queue_length"]
-        if math.isfinite(bays_mean) and math.isfinite(queue_mean):
+        bays_mean = canonical_features.get("full_charged_bays")
+        queue_mean = canonical_features.get("queue_length")
+        if (
+            bays_mean is not None
+            and queue_mean is not None
+            and math.isfinite(bays_mean)
+            and math.isfinite(queue_mean)
+        ):
             pressure = round(queue_mean / max(1.0, bays_mean), 6)
         else:
+            # Missing denominator/numerator must not fabricate a pressure reading.
             pressure = 0.0
 
         aux_stats = {
@@ -161,6 +184,7 @@ class HalfOpenWindowAggregator:
         }
 
         latest_ts = filtered[-1].event_ts
+        missing_tuple = tuple(missing_fields)
         fingerprint = _compute_feature_fingerprint(
             {
                 "station_id": fenced_slice.station_id,
@@ -172,6 +196,8 @@ class HalfOpenWindowAggregator:
                 "canonical": {
                     k: (str(v) if not math.isfinite(v) else v) for k, v in canonical_features.items()
                 },
+                "field_observed_counts": observed_counts,
+                "missing_fields": list(missing_tuple),
             }
         )
 
@@ -191,6 +217,8 @@ class HalfOpenWindowAggregator:
             auxiliary_stats=aux_stats,
             bridged_event_count=bridged_count,
             feature_fingerprint=fingerprint,
+            field_observed_counts=observed_counts,
+            missing_fields=missing_tuple,
         )
 
     def split_adjacent_windows(

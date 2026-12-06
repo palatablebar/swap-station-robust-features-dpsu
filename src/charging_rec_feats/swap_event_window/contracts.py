@@ -56,6 +56,12 @@ class StationWindowFeatures:
     auxiliary_stats: dict[str, float] = field(default_factory=dict)
     bridged_event_count: int = 0
     feature_fingerprint: str = ""
+    # Per-canonical-field count of admitted readings that actually reported the field.
+    # A zero count (or membership in ``missing_fields``) means the field was never
+    # observed in the window: it must stay marked missing instead of being overwritten
+    # by a synthetic zero that downstream scoring could mistake for a real reading.
+    field_observed_counts: dict[str, int] = field(default_factory=dict)
+    missing_fields: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +80,8 @@ class StationWindowFeatures:
             "auxiliary_stats": dict(self.auxiliary_stats),
             "bridged_event_count": self.bridged_event_count,
             "feature_fingerprint": self.feature_fingerprint,
+            "field_observed_counts": dict(self.field_observed_counts),
+            "missing_fields": list(self.missing_fields),
         }
 
 

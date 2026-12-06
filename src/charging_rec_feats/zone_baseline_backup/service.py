@@ -59,6 +59,46 @@ class ZoneBaselineBackupService:
             health=health,
         )
 
+    def recover_field_value(
+        self,
+        field: str,
+        zone_id: str,
+        request_ts: int,
+        health: StationHealthContext | None = None,
+    ) -> tuple[float, str]:
+        """Recover one missing/anomalous canonical field through the baseline hierarchy."""
+        return self._resolver.recover_field_value(
+            field=field,
+            zone_id=zone_id,
+            request_ts=request_ts,
+            health=health,
+        )
+
+    def resolve_partial_anomaly(
+        self,
+        window_features: StationWindowFeatures,
+        encoded_features: EncodedStationFeatures,
+        healthy_metrics: Mapping[str, float],
+        confidence: float,
+        snapshot: SchemaGenerationSnapshot,
+        request_ts: int,
+        health: StationHealthContext | None = None,
+        anomaly_field_count: int = 0,
+        quarantine_reason: str = "single_reading_anomaly_quarantined",
+    ) -> ResolvedStationFeature:
+        """Resolve an isolated-anomaly station by keeping healthy indicators at reduced confidence."""
+        return self._resolver.resolve_partial_anomaly(
+            window_features=window_features,
+            encoded_features=encoded_features,
+            healthy_metrics=healthy_metrics,
+            confidence=confidence,
+            snapshot=snapshot,
+            request_ts=request_ts,
+            health=health,
+            anomaly_field_count=anomaly_field_count,
+            quarantine_reason=quarantine_reason,
+        )
+
     def resolve_batch(
         self,
         window_map: Mapping[str, StationWindowFeatures],

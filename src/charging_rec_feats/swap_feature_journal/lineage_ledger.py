@@ -6,7 +6,7 @@ import json
 import math
 import time
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from charging_rec_feats.core.swap_wal_db import (
     SwapWalStore,
@@ -165,13 +165,20 @@ class LineageLedger:
         reconciliation: ReconciliationReport,
         export_dir: str | Path | None = None,
         recorded_at: int | None = None,
+        ranked_views: Sequence[Any] | None = None,
     ) -> BatchLineageRecord:
         """Persist WAL lineage row and atomically export feature batch JSON if export_dir set."""
         ts = int(time.time()) if recorded_at is None else int(recorded_at)
-        ranked_stations = sorted(
-            resolved_map.values(),
-            key=lambda item: (-item.recommendation_score, item.station_id),
-        )
+        if ranked_views:
+            ranked_payloads = [view.to_dict() for view in ranked_views]
+            ranked_station_ids = [str(view.station_id) for view in ranked_views]
+        else:
+            ranked_stations = sorted(
+                resolved_map.values(),
+                key=lambda item: (-item.recommendation_score, item.station_id),
+            )
+            ranked_payloads = [item.to_dict() for item in ranked_stations]
+            ranked_station_ids = [item.station_id for item in ranked_stations]
         export_payload: dict[str, Any] = {
             "batch_id": batch_id,
             "request_ts": request_ts,
@@ -182,7 +189,7 @@ class LineageLedger:
                 "param_digest": snapshot.param_digest,
             },
             "reconciliation": reconciliation.to_dict(),
-            "recommendations": [item.to_dict() for item in ranked_stations],
+            "recommendations": ranked_payloads,
         }
         payload_digest = canonical_json_digest(export_payload, length=24)
 
@@ -197,7 +204,7 @@ class LineageLedger:
 
         summary_obj = {
             "reconciliation": reconciliation.to_dict(),
-            "ranked_station_ids": [item.station_id for item in ranked_stations],
+            "ranked_station_ids": ranked_station_ids,
         }
         summary_json = json.dumps(summary_obj, sort_keys=True, ensure_ascii=False)
 
