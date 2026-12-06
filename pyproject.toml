@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "charging-rec-feats"
+version = "0.1.0"
+description = "Online feature version evolution, point-in-time leakage fence, and zone cold-start fallback for battery swap station recommendation."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+charging-rec-feats = "charging_rec_feats.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

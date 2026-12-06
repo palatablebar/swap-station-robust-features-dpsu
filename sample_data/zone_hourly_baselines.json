@@ -1,0 +1,74 @@
+{
+  "baselines": [
+    {
+      "zone_id": "zone-chaoyang-cbd",
+      "hour_slot": 18,
+      "day_type": "weekday",
+      "sample_stations": 14,
+      "metrics": {
+        "full_charged_bays": 7.5,
+        "queue_length": 4.2,
+        "queue_wait_sec": 310.0,
+        "swap_cycle_sec": 225.0,
+        "pack_soh_ratio": 0.93,
+        "grid_load_kw": 480.0
+      }
+    },
+    {
+      "zone_id": "zone-chaoyang-cbd",
+      "hour_slot": 10,
+      "day_type": "weekday",
+      "sample_stations": 14,
+      "metrics": {
+        "full_charged_bays": 11.2,
+        "queue_length": 1.4,
+        "queue_wait_sec": 120.0,
+        "swap_cycle_sec": 215.0,
+        "pack_soh_ratio": 0.94,
+        "grid_load_kw": 310.0
+      }
+    },
+    {
+      "zone_id": "zone-haidian-tech",
+      "hour_slot": 18,
+      "day_type": "weekday",
+      "sample_stations": 11,
+      "metrics": {
+        "full_charged_bays": 8.4,
+        "queue_length": 3.5,
+        "queue_wait_sec": 265.0,
+        "swap_cycle_sec": 230.0,
+        "pack_soh_ratio": 0.925,
+        "grid_load_kw": 430.0
+      }
+    },
+    {
+      "zone_id": "zone-pudong-zhangjiang",
+      "hour_slot": 18,
+      "day_type": "weekday",
+      "sample_stations": 9,
+      "metrics": {
+        "full_charged_bays": 9.8,
+        "queue_length": 2.1,
+        "queue_wait_sec": 185.0,
+        "swap_cycle_sec": 210.0,
+        "pack_soh_ratio": 0.945,
+        "grid_load_kw": 395.0
+      }
+    },
+    {
+      "zone_id": "zone-nanshan-hi-tech",
+      "hour_slot": null,
+      "day_type": "all",
+      "sample_stations": 8,
+      "metrics": {
+        "full_charged_bays": 10.0,
+        "queue_length": 2.4,
+        "queue_wait_sec": 205.0,
+        "swap_cycle_sec": 220.0,
+        "pack_soh_ratio": 0.935,
+        "grid_load_kw": 410.0
+      }
+    }
+  ]
+}

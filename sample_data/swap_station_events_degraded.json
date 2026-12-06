@@ -1,0 +1,140 @@
+{
+  "batch_id": "evening-peak-degraded-01",
+  "request_ts": 1764842400,
+  "window_sec": 900,
+  "stations": [
+    {
+      "station_id": "ST-CY-LEAK",
+      "zone_id": "zone-chaoyang-cbd",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": 1764842300
+    },
+    {
+      "station_id": "ST-HD-OFFLINE",
+      "zone_id": "zone-haidian-tech",
+      "is_new_station": false,
+      "is_offline": true,
+      "last_heartbeat_ts": 1764840000,
+      "recent_healthy_metrics": {
+        "full_charged_bays": 9.0,
+        "queue_length": 2.0,
+        "queue_wait_sec": 210.0,
+        "swap_cycle_sec": 225.0,
+        "pack_soh_ratio": 0.93,
+        "grid_load_kw": 380.0
+      }
+    },
+    {
+      "station_id": "ST-CY-GLITCH",
+      "zone_id": "zone-chaoyang-cbd",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": 1764842340
+    },
+    {
+      "station_id": "ST-NS-EMPTY",
+      "zone_id": "zone-nanshan-hi-tech",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": null
+    },
+    {
+      "station_id": "ST-SUBURB-COLD",
+      "zone_id": "zone-suburb-west",
+      "is_new_station": true,
+      "is_offline": false,
+      "last_heartbeat_ts": null
+    }
+  ],
+  "reference_history": [
+    {
+      "full_charged_bays": 10.0,
+      "queue_length": 2.0,
+      "queue_wait_sec": 180.0,
+      "swap_cycle_sec": 220.0,
+      "pack_soh_ratio": 0.93,
+      "grid_load_kw": 400.0
+    },
+    {
+      "full_charged_bays": 10.0,
+      "queue_length": 2.0,
+      "queue_wait_sec": 180.0,
+      "swap_cycle_sec": 220.0,
+      "pack_soh_ratio": 0.93,
+      "grid_load_kw": 400.0
+    }
+  ],
+  "events": [
+    {
+      "event_id": "evt-leak-valid",
+      "station_id": "ST-CY-LEAK",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842000,
+      "label_available_ts": 1764842050,
+      "schema_version": "v2",
+      "full_charged_bays": 10.0,
+      "queue_length": 2.0,
+      "queue_wait_sec": 190.0,
+      "swap_cycle_sec": 220.0,
+      "pack_soh_ratio": 0.93,
+      "grid_load_kw": 400.0
+    },
+    {
+      "event_id": "evt-leak-future",
+      "station_id": "ST-CY-LEAK",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842520,
+      "label_available_ts": 1764842550,
+      "schema_version": "v2",
+      "full_charged_bays": 1.0,
+      "queue_length": 18.0,
+      "queue_wait_sec": 1400.0,
+      "swap_cycle_sec": 260.0,
+      "pack_soh_ratio": 0.9,
+      "grid_load_kw": 700.0
+    },
+    {
+      "event_id": "evt-leak-retro-label",
+      "station_id": "ST-CY-LEAK",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842310,
+      "label_available_ts": 1764842490,
+      "schema_version": "v2",
+      "full_charged_bays": 2.0,
+      "queue_length": 16.0,
+      "queue_wait_sec": 1200.0,
+      "swap_cycle_sec": 255.0,
+      "pack_soh_ratio": 0.91,
+      "grid_load_kw": 650.0
+    },
+    {
+      "event_id": "evt-hd-old",
+      "station_id": "ST-HD-OFFLINE",
+      "zone_id": "zone-haidian-tech",
+      "event_ts": 1764840000,
+      "label_available_ts": 1764840030,
+      "schema_version": "v2",
+      "full_charged_bays": 9.0,
+      "queue_length": 2.0,
+      "queue_wait_sec": 210.0,
+      "swap_cycle_sec": 225.0,
+      "pack_soh_ratio": 0.93,
+      "grid_load_kw": 380.0
+    },
+    {
+      "event_id": "evt-glitch-01",
+      "station_id": "ST-CY-GLITCH",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842200,
+      "label_available_ts": 1764842220,
+      "schema_version": "v2",
+      "full_charged_bays": -4.0,
+      "queue_length": 250.0,
+      "queue_wait_sec": 98000.0,
+      "swap_cycle_sec": 220.0,
+      "pack_soh_ratio": 1.45,
+      "grid_load_kw": 410.0
+    }
+  ]
+}

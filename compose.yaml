@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "18314:8000"
+    environment:
+      SWAP_FEATS_HOST: "0.0.0.0"
+      SWAP_FEATS_PORT: "8000"
+      SWAP_FEATS_DB_PATH: "/tmp/swap_feature_state.sqlite3"
+      SWAP_FEATS_POLICY_PATH: "/app/configs/swap_feature_policy.json"
+      SWAP_FEATS_EXPORT_DIR: "/tmp/swap_exports"
+    restart: unless-stopped

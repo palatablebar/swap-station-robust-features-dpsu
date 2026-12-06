@@ -1,0 +1,66 @@
+{
+  "policy_version": "2026.12-swap-v2",
+  "window": {
+    "default_window_sec": 900,
+    "min_window_sec": 60,
+    "max_window_sec": 3600,
+    "strict_half_open": true,
+    "dedup_by_event_id": true
+  },
+  "leakage_fence": {
+    "allow_boundary_equal": false,
+    "require_label_available_before_decision": true,
+    "max_allowed_clock_skew_sec": 0,
+    "empty_bucket_default_wait_sec": 180.0,
+    "empty_bucket_default_bays": 4.0
+  },
+  "normalization": {
+    "min_variance_floor": 1e-09,
+    "min_samples_for_std": 2,
+    "ood_z_threshold": 5.0,
+    "physical_bounds": {
+      "full_charged_bays": [0.0, 48.0],
+      "queue_length": [0.0, 120.0],
+      "queue_wait_sec": [0.0, 7200.0],
+      "swap_cycle_sec": [60.0, 1800.0],
+      "pack_soh_ratio": [0.5, 1.0],
+      "grid_load_kw": [0.0, 2500.0]
+    },
+    "z_clamp_range": [-6.0, 6.0]
+  },
+  "zone_fallback": {
+    "stale_heartbeat_sec": 600,
+    "min_station_events": 1,
+    "confidence_by_tier": {
+      "L0_REALTIME": 1.0,
+      "L1_STATION_RECENT": 0.85,
+      "L2_ZONE_TIMESLOT": 0.72,
+      "L3_ZONE_ALLDAY": 0.55,
+      "L4_CITY_CONSERVATIVE": 0.35
+    },
+    "city_conservative_defaults": {
+      "full_charged_bays": 5.0,
+      "queue_length": 3.0,
+      "queue_wait_sec": 270.0,
+      "swap_cycle_sec": 240.0,
+      "pack_soh_ratio": 0.91,
+      "grid_load_kw": 320.0
+    }
+  },
+  "edge_cache": {
+    "default_ttl_sec": 180,
+    "max_entries": 2048,
+    "reject_stale_generation": true
+  },
+  "schema_evolution": {
+    "initial_generation": 1,
+    "canonical_fields": [
+      "full_charged_bays",
+      "queue_length",
+      "queue_wait_sec",
+      "swap_cycle_sec",
+      "pack_soh_ratio",
+      "grid_load_kw"
+    ]
+  }
+}

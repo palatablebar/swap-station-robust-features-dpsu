@@ -1,0 +1,206 @@
+{
+  "batch_id": "evening-peak-normal-01",
+  "request_ts": 1764842400,
+  "window_sec": 900,
+  "stations": [
+    {
+      "station_id": "ST-CY-001",
+      "zone_id": "zone-chaoyang-cbd",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": 1764842340
+    },
+    {
+      "station_id": "ST-CY-002",
+      "zone_id": "zone-chaoyang-cbd",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": 1764842310
+    },
+    {
+      "station_id": "ST-HD-003",
+      "zone_id": "zone-haidian-tech",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": 1764842350
+    },
+    {
+      "station_id": "ST-PD-004",
+      "zone_id": "zone-pudong-zhangjiang",
+      "is_new_station": false,
+      "is_offline": false,
+      "last_heartbeat_ts": 1764842360
+    },
+    {
+      "station_id": "ST-CY-NEW05",
+      "zone_id": "zone-chaoyang-cbd",
+      "is_new_station": true,
+      "is_offline": false,
+      "last_heartbeat_ts": null
+    }
+  ],
+  "reference_history": [
+    {
+      "full_charged_bays": 12.0,
+      "queue_length": 2.0,
+      "queue_wait_sec": 160.0,
+      "swap_cycle_sec": 210.0,
+      "pack_soh_ratio": 0.94,
+      "grid_load_kw": 360.0
+    },
+    {
+      "full_charged_bays": 8.0,
+      "queue_length": 4.0,
+      "queue_wait_sec": 320.0,
+      "swap_cycle_sec": 235.0,
+      "pack_soh_ratio": 0.92,
+      "grid_load_kw": 470.0
+    },
+    {
+      "full_charged_bays": 10.0,
+      "queue_length": 1.0,
+      "queue_wait_sec": 110.0,
+      "swap_cycle_sec": 200.0,
+      "pack_soh_ratio": 0.95,
+      "grid_load_kw": 320.0
+    },
+    {
+      "full_charged_bays": 6.0,
+      "queue_length": 6.0,
+      "queue_wait_sec": 450.0,
+      "swap_cycle_sec": 250.0,
+      "pack_soh_ratio": 0.91,
+      "grid_load_kw": 520.0
+    }
+  ],
+  "events": [
+    {
+      "event_id": "evt-cy1-01",
+      "station_id": "ST-CY-001",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764841620,
+      "label_available_ts": 1764841650,
+      "schema_version": "v2",
+      "full_charged_bays": 11.0,
+      "queue_length": 2.0,
+      "queue_wait_sec": 180.0,
+      "swap_cycle_sec": 215.0,
+      "pack_soh_ratio": 0.945,
+      "grid_load_kw": 410.0
+    },
+    {
+      "event_id": "evt-cy1-02",
+      "station_id": "ST-CY-001",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842100,
+      "label_available_ts": 1764842130,
+      "schema_version": "v2",
+      "full_charged_bays": 10.0,
+      "queue_length": 3.0,
+      "queue_wait_sec": 240.0,
+      "swap_cycle_sec": 220.0,
+      "pack_soh_ratio": 0.94,
+      "grid_load_kw": 430.0
+    },
+    {
+      "event_id": "evt-cy1-boundary",
+      "station_id": "ST-CY-001",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842400,
+      "label_available_ts": 1764842400,
+      "schema_version": "v2",
+      "full_charged_bays": 2.0,
+      "queue_length": 15.0,
+      "queue_wait_sec": 950.0,
+      "swap_cycle_sec": 240.0,
+      "pack_soh_ratio": 0.91,
+      "grid_load_kw": 620.0
+    },
+    {
+      "event_id": "evt-cy2-legacy-01",
+      "station_id": "ST-CY-002",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764841800,
+      "label_available_ts": 1764841840,
+      "schema_version": "v1",
+      "available_packs": 7.0,
+      "waiting_cars": 5.0,
+      "avg_wait_min": 6.0,
+      "swap_duration_ms": 235000.0,
+      "battery_health_pct": 92.5,
+      "power_draw_w": 490000.0,
+      "cabinet_firmware": "fw-3.4.1"
+    },
+    {
+      "event_id": "evt-cy2-legacy-02",
+      "station_id": "ST-CY-002",
+      "zone_id": "zone-chaoyang-cbd",
+      "event_ts": 1764842250,
+      "label_available_ts": 1764842290,
+      "schema_version": "v1",
+      "available_packs": 6.0,
+      "waiting_cars": 6.0,
+      "avg_wait_min": 7.0,
+      "swap_duration_ms": 245000.0,
+      "battery_health_pct": 92.0,
+      "power_draw_w": 510000.0,
+      "cabinet_firmware": "fw-3.4.1"
+    },
+    {
+      "event_id": "evt-hd3-01",
+      "station_id": "ST-HD-003",
+      "zone_id": "zone-haidian-tech",
+      "event_ts": 1764841750,
+      "label_available_ts": 1764841780,
+      "schema_version": "v2",
+      "full_charged_bays": 13.0,
+      "queue_length": 1.0,
+      "queue_wait_sec": 115.0,
+      "swap_cycle_sec": 205.0,
+      "pack_soh_ratio": 0.955,
+      "grid_load_kw": 350.0
+    },
+    {
+      "event_id": "evt-hd3-01",
+      "station_id": "ST-HD-003",
+      "zone_id": "zone-haidian-tech",
+      "event_ts": 1764841750,
+      "label_available_ts": 1764841780,
+      "schema_version": "v2",
+      "full_charged_bays": 13.0,
+      "queue_length": 1.0,
+      "queue_wait_sec": 115.0,
+      "swap_cycle_sec": 205.0,
+      "pack_soh_ratio": 0.955,
+      "grid_load_kw": 350.0
+    },
+    {
+      "event_id": "evt-pd4-01",
+      "station_id": "ST-PD-004",
+      "zone_id": "zone-pudong-zhangjiang",
+      "event_ts": 1764841900,
+      "label_available_ts": 1764841920,
+      "schema_version": "v2",
+      "full_charged_bays": 14.0,
+      "queue_length": 0.0,
+      "queue_wait_sec": 75.0,
+      "swap_cycle_sec": 195.0,
+      "pack_soh_ratio": 0.96,
+      "grid_load_kw": 300.0
+    },
+    {
+      "event_id": "evt-pd4-02",
+      "station_id": "ST-PD-004",
+      "zone_id": "zone-pudong-zhangjiang",
+      "event_ts": 1764842320,
+      "label_available_ts": 1764842350,
+      "schema_version": "v2",
+      "full_charged_bays": 14.0,
+      "queue_length": 0.0,
+      "queue_wait_sec": 80.0,
+      "swap_cycle_sec": 198.0,
+      "pack_soh_ratio": 0.96,
+      "grid_load_kw": 305.0
+    }
+  ]
+}
